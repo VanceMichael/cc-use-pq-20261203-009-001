@@ -16,9 +16,16 @@ export function packBalance(state:State,id:string,now:Minute,excludeBooking?:str
     const funded=Object.values(state.bookings).filter(value => value.quote.pack===id);
     const charges=new Map(Object.values(state.invoices).map(value => [value.booking,value]));
     const consumed=addAmounts(funded,value => charges.get(value.id)?.units ?? 0);
-    const held=addAmounts(funded.filter(value => value.id!==excludeBooking && active(value,now)
-        && !charges.has(value.id)), value=>value.quote.packUnits);
-    return {id,initial:pack.units,consumed,held,available:pack.units-consumed-held,until:pack.until};
+    const holding=funded.filter(value => value.id!==excludeBooking && active(value,now)
+        && !charges.has(value.id));
+    const held=addAmounts(holding, value=>value.quote.packUnits);
+    const commitments=holding.map(value => ({
+        booking:value.id,
+        lesson:value.lesson,
+        units:value.quote.packUnits,
+        conditional:value.condition!==undefined?true:undefined,
+    })).sort((a,b)=>a.booking.localeCompare(b.booking));
+    return {id,initial:pack.units,consumed,held,available:pack.units-consumed-held,until:pack.until,commitments};
 }
 
 export function extendPack(state:State,id:string,expected:number,until:Minute,now:Minute) {

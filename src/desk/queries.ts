@@ -3,6 +3,7 @@ import { profile } from '../program/eligibility.js';
 import { availablePlanning, enrollmentOptions } from '../program/availability.js';
 import { roster } from '../program/planner.js';
 import { packBalance } from '../sales/entitlements.js';
+import { describeCondition } from '../sales/conditions.js';
 import { atVenue, brief, learnerItinerary } from '../field/gate.js';
 import { aging, balanceInvoice } from '../finance/billing.js';
 import { previewPeriod, receiptBook } from '../finance/periods.js';
@@ -103,6 +104,7 @@ export const queries:Query[]=[
             return {
                 booking,
                 remainingHold:booking.status==='held'?Math.max(0,booking.expiresAt-n):0,
+                condition:describeCondition(s,booking,n),
                 visit:s.field[id],
                 invoice:s.invoices[id],
             };

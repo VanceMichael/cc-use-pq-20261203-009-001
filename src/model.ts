@@ -11,6 +11,11 @@ export interface Actor {
     role: Role;
 }
 
+export interface Prerequisite {
+    product: string;
+    stage: number;
+}
+
 export interface Product {
     id: string;
     version: number;
@@ -27,6 +32,7 @@ export interface Product {
     lateBps: number;
     noShowBps: number;
     holdMinutes: number;
+    prerequisites: Prerequisite[];
 }
 
 export interface Venue {
@@ -50,6 +56,7 @@ export interface Assessment {
     at: Minute;
     coach: string;
     source: string;
+    supersedes?: string;
 }
 
 export interface Consent {
@@ -113,6 +120,13 @@ export interface Quote {
     noShowBps: number;
 }
 
+export interface BookingCondition {
+    basis: string;
+    product: string;
+    stage: number;
+    level: Level;
+}
+
 export interface Booking {
     id: string;
     lesson: string;
@@ -123,6 +137,7 @@ export interface Booking {
     eligibility: Eligibility;
     quote: Quote;
     revision: number;
+    condition?: BookingCondition;
     confirmedAt?: Minute;
     endedAt?: Minute;
     disposition?: string;
@@ -236,6 +251,12 @@ export function emptyState(): State {
 }
 
 export const levels: Level[] = ['first', 'foundation', 'turns', 'independent'];
+
+export function effectiveAssessments(learner: Learner): Assessment[] {
+    const corrected = new Set(learner.assessments.map(value => value.supersedes)
+        .filter((id): id is string => id !== undefined));
+    return learner.assessments.filter(value => !corrected.has(value.id));
+}
 
 export class DeskError extends Error {
     constructor(readonly status: number, readonly code: string, message: string) {

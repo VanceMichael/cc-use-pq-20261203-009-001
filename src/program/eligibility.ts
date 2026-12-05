@@ -1,8 +1,9 @@
 import {
-    conflict, find, insert, levels, refuse,
+    conflict, effectiveAssessments, find, insert, levels, refuse,
     type Actor, type Assessment, type Consent, type Eligibility, type Learner, type Minute,
     type Product, type State,
 } from '../model.js';
+import { reviewConditions } from '../sales/conditions.js';
 
 function ageOn(birth: string, at: Minute) {
     // Dates reflect the teaching desk's local UTC+8 day.
@@ -31,11 +32,31 @@ export function recordAssessment(state: State, learnerId: string, entry: Omit<As
     if (!coach.endorsements.includes(entry.track) || levels.indexOf(coach.highest) < levels.indexOf(entry.level)) {
         refuse('assessment_authority','教练不能为此板种或等级签发记录');
     }
-    if (learner.assessments.some(value => value.id === entry.id || value.track === entry.track && value.at === entry.at)) {
+    const corrected = new Set(learner.assessments.map(value => value.supersedes)
+        .filter((id): id is string => id !== undefined));
+    if (entry.supersedes !== undefined) {
+        const original = learner.assessments.find(value => value.id === entry.supersedes);
+        if (!original) {
+            refuse('assessment_missing','找不到待更正的评定');
+        }
+        if (corrected.has(original.id)) {
+            conflict('assessment_corrected','该评定已有更正记录');
+        }
+        if (original.track !== entry.track) {
+            refuse('assessment_track','更正评定须保持原有板种');
+        }
+        corrected.add(original.id);
+    }
+    if (learner.assessments.some(value => value.id === entry.id
+        || value.track === entry.track && value.at === entry.at && !corrected.has(value.id))) {
         conflict('assessment_conflict','同一评定编号或同板种同一时间已有记录');
     }
     const stored = { ...entry,coach:actor.id };
     learner.assessments.push(stored);
+    if (stored.supersedes !== undefined) {
+        // A correction can break a precondition that rested on the original assessment.
+        reviewConditions(state,now);
+    }
     return stored;
 }
 
@@ -66,14 +87,17 @@ export function revokeConsent(state: State, learnerId: string, id: string, guard
 
 export function eligibility(
     learner: Learner, product: Product, start: Minute, end: Minute, now: Minute,
+    options?: { skipLevel?: boolean },
 ): Eligibility {
     const age = ageOn(learner.birth,start);
     if (age < product.minimumAge) {
         refuse('minimum_age','学员未达到课型最低年龄');
     }
-    const assessments = learner.assessments.filter(value => value.track === product.track && value.at <= Math.min(now,start));
+    const assessments = effectiveAssessments(learner)
+        .filter(value => value.track === product.track && value.at <= Math.min(now,start));
     const assessment = assessments.sort((a,b) => b.at - a.at)[0];
-    if (levels.indexOf(assessment?.level ?? 'first') < levels.indexOf(product.minimumLevel)) {
+    if (!options?.skipLevel
+        && levels.indexOf(assessment?.level ?? 'first') < levels.indexOf(product.minimumLevel)) {
         refuse('required_level','当前有效的同板种水平记录未达到课型要求');
     }
     if (age >= 18) {

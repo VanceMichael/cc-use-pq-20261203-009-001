@@ -112,6 +112,7 @@ export function classCharges(state:State,id:string) {
             booking:booking.id,
             learner:booking.learner,
             enrollment:booking.status,
+            disposition:booking.disposition,
             outcome:field?.resolution?.kind,
             reason:detail?.proof.type,
             invoiced:detail?.invoice.cash??0,

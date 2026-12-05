@@ -5,6 +5,7 @@ import { addVenue, closeVenue, putCoach, removeClosure, saveProduct } from '../p
 import { addConsent, recordAssessment, registerLearner, revokeConsent } from '../program/eligibility.js';
 import { changeSlot, createLesson, reviseCapacity } from '../program/planner.js';
 import { cancelLesson, confirmBooking, flushExpired, hold, withdrawBooking } from '../sales/admission.js';
+import { reviewConditions } from '../sales/conditions.js';
 import { extendPack, sellPack } from '../sales/entitlements.js';
 import { amendUnbilledMark, closeClass, markCheckin, markStage, openClass, resolveClassVisit } from '../field/delivery.js';
 import { collect, refund } from '../finance/billing.js';
@@ -50,6 +51,7 @@ export const commands:Command[]=[
         process:(state,data,actor,now,id)=>recordAssessment(state,id,{
             id:input.id(data.id),track:input.track(data.track),level:input.level(data.level),
             at:input.time(data.at),source:input.string(data.source,'评定出处'),
+            supersedes:input.optional(data.supersedes,v=>input.id(v)),
         },actor,now),
     },
     {
@@ -92,7 +94,7 @@ export const commands:Command[]=[
     {
         role:'office',name:'booking_hold',path:/^\/bookings$/,
         process:(state,data,_actor,now)=>hold(state,input.id(data.id),input.id(data.lesson),input.id(data.learner),
-            input.optional(data.pack,v=>input.id(v)),now),
+            input.optional(data.pack,v=>input.id(v)),now,input.optional(data.conditionalOn,v=>input.id(v))),
     },
     {
         role:'office',name:'booking_confirm',path:/^\/bookings\/([^/]+)\/confirm$/,
@@ -100,7 +102,10 @@ export const commands:Command[]=[
     },
     {
         role:'office',name:'booking_expire',path:/^\/maintenance\/expire-holds$/,
-        process:(state,data,_actor,now)=>({released:flushExpired(state,now,input.optional(data.lesson,v=>input.id(v)))}),
+        process:(state,data,_actor,now)=>{
+            const lesson=input.optional(data.lesson,v=>input.id(v));
+            return {released:flushExpired(state,now,lesson),conditionsReleased:reviewConditions(state,now,lesson)};
+        },
     },
     {
         role:'office',name:'booking_withdraw',path:/^\/bookings\/([^/]+)\/withdraw$/,

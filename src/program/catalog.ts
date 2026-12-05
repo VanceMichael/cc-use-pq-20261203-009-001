@@ -63,6 +63,25 @@ export function saveProduct(state: State, current: number, spec: Omit<Product, '
     if (spec.perCoach > spec.seatMaximum) {
         refuse('ratio', '每位教练的名额上限超过课型总人数');
     }
+    const declared = spec.prerequisites ?? [];
+    if (declared.length !== same(declared.map(value => value.product)).length) {
+        refuse('prerequisite_repeat', '前序课程不可重复约定');
+    }
+    for (const path of declared) {
+        if (path.product === spec.id) {
+            refuse('prerequisite_self', '课型不能以自身作为前序课程');
+        }
+        const prior = chooseProduct(state, path.product);
+        if (prior.track !== spec.track) {
+            refuse('prerequisite_track', '前序课程须为同一板种');
+        }
+        if (levels.indexOf(prior.minimumLevel) >= levels.indexOf(spec.minimumLevel)) {
+            refuse('prerequisite_level', '前序课程的入门等级须低于本课型要求');
+        }
+        if (path.stage >= prior.stageLabels.length) {
+            refuse('prerequisite_stage', '前序教学阶段超出该课型大纲');
+        }
+    }
     const product: Product = { ...structuredClone(spec), version:current + 1 };
     state.products[spec.id] = [...versions,product];
     return product;

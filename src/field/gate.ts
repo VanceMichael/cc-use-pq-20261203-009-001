@@ -1,6 +1,7 @@
 import { DeskError, find, participants, type Lesson,type Minute,type State } from '../model.js';
 import { eligibility } from '../program/eligibility.js';
 import { packBalance } from '../sales/entitlements.js';
+import { describeCondition } from '../sales/conditions.js';
 import { unfinished } from './delivery.js';
 
 interface PendingApproval {
@@ -82,6 +83,7 @@ export function learnerItinerary(state:State,id:string,now:Minute) {
         return {booking:booking.id,lesson:lesson.id,start:lesson.start,end:lesson.end,venue:lesson.venue,
             track:lesson.product.track,status:operational,lessonStatus:lesson.status,
             confirmedAt:booking.confirmedAt,field:state.field[booking.id]?.resolution?.kind,
+            disposition:booking.disposition,condition:describeCondition(state,booking,now),
             invoice:bill?.id,recognized:bill?.recognized};
     }).sort((a,b)=>a.start-b.start||a.booking.localeCompare(b.booking));
     return {

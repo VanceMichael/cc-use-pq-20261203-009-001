@@ -130,6 +130,10 @@ export function product(data:Input):Omit<Product,'version'> {
         lateBps:bps(data.lateBps),
         noShowBps:bps(data.noShowBps),
         holdMinutes:whole(data.holdMinutes,'预留时限',1,360),
+        prerequisites:optional(data.prerequisites,value=>array(value,'前序课程',item=>{
+            const row=record(item);
+            return {product:id(row.product,'前序课型'),stage:whole(row.stage,'前序教学阶段',0,11)};
+        },0,12))??[],
     };
 }
 

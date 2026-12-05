@@ -1,5 +1,5 @@
 import {
-    DeskError, find, interval, levels, overlapping, participants, refuse, same,
+    DeskError, active, find, interval, levels, overlapping, participants, refuse, same,
     type Lesson,type Minute,type State,
 } from '../model.js';
 import { chooseProduct } from './catalog.js';
@@ -16,10 +16,32 @@ interface Request {
     product?:string;
 }
 
+function conditionalBases(state:State, learner:string, lesson:Lesson, now:Minute) {
+    const declared=lesson.product.prerequisites??[];
+    if (!declared.length) {
+        return [];
+    }
+    const paths:{basis:string;lesson:string;product:string;stage:number}[]=[];
+    for (const booking of Object.values(state.bookings)) {
+        if (booking.learner!==learner || booking.lesson===lesson.id || !active(booking,now)) {
+            continue;
+        }
+        const prior=find(state.lessons,booking.lesson,'lesson');
+        if (prior.status==='closed' || prior.status==='cancelled' || prior.start>=lesson.start) {
+            continue;
+        }
+        const path=declared.find(value=>value.product===prior.product.id);
+        if (path && path.stage<prior.product.stageLabels.length) {
+            paths.push({basis:booking.id,lesson:prior.id,product:prior.product.id,stage:path.stage});
+        }
+    }
+    return paths.sort((a,b)=>a.basis.localeCompare(b.basis));
+}
+
 function issuesFor(state:State,lesson:Lesson,request:Request,now:Minute) {
     const problems:string[]=[];
-    const active=participants(state,lesson.id,now);
-    const remaining=lesson.seatCount-active.length;
+    const current=participants(state,lesson.id,now);
+    const remaining=lesson.seatCount-current.length;
     if (remaining<=0) {
         problems.push('lesson_full');
     }
@@ -46,6 +68,8 @@ function issuesFor(state:State,lesson:Lesson,request:Request,now:Minute) {
             problems.push(error.code);
         }
     }
+    const conditional=problems.includes('required_level')
+        ? conditionalBases(state,request.learner,lesson,now) : [];
     return {
         id:lesson.id,
         start:lesson.start,
@@ -56,6 +80,7 @@ function issuesFor(state:State,lesson:Lesson,request:Request,now:Minute) {
         priceVersion:lesson.product.version,
         seats:Math.max(remaining,0),
         problems,
+        conditional:conditional.length?conditional:undefined,
         available:!problems.length,
     };
 }

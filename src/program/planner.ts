@@ -1,8 +1,9 @@
 import {
     active, conflict, expectRevision, find, insert, interval, overlapping, participants, refuse, same,
-    type Booking, type Lesson, type Minute, type Product, type State,
+    type Lesson, type Minute, type Product, type State,
 } from '../model.js';
 import { canTeach, chooseProduct } from './catalog.js';
+import { evaluateCondition, reviewConditions } from '../sales/conditions.js';
 
 export interface Slot {
     venue:string;
@@ -101,7 +102,8 @@ export function reviseCapacity(state:State, id:string, expected:number, count:nu
     }
     lesson.seatCount=count;
     lesson.rosterRevision+=1;
-    return {lesson,released};
+    const conditionsReleased=reviewConditions(state,now);
+    return {lesson,released,conditionsReleased};
 }
 
 export function changeSlot(state:State, id:string, expected:number, data:Slot, now:Minute) {
@@ -126,18 +128,26 @@ export function changeSlot(state:State, id:string, expected:number, data:Slot, n
 
 export function roster(state:State, lesson:Lesson, now:Minute) {
     const live=participants(state,lesson.id,now);
-    const byState=(status:Booking['status']) => live.filter(value => value.status===status).map(value => ({
+    const enrolled=live.filter(value => value.status==='enrolled').map(value => ({
         booking:value.id,
         learner:value.learner,
         revision:value.revision,
         expiresAt:value.expiresAt,
+    }));
+    const holding=live.filter(value => value.status==='held').map(value => ({
+        booking:value.id,
+        learner:value.learner,
+        revision:value.revision,
+        expiresAt:value.expiresAt,
+        conditional:value.condition!==undefined?true:undefined,
+        conditionState:value.condition?evaluateCondition(state,value,now).state:undefined,
     }));
     return {
         lesson:lesson.id,
         revision:lesson.rosterRevision,
         seatCount:lesson.seatCount,
         vacant:Math.max(lesson.seatCount-live.length,0),
-        enrolled:byState('enrolled'),
-        holding:byState('held'),
+        enrolled,
+        holding,
     };
 }

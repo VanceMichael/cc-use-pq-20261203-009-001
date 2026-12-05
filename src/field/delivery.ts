@@ -5,6 +5,7 @@ import {
 import { eligibility } from '../program/eligibility.js';
 import { issueInvoice } from '../finance/billing.js';
 import { flushExpired } from '../sales/admission.js';
+import { reviewConditions } from '../sales/conditions.js';
 
 function actingCoach(lesson:Lesson,actor:Actor) {
     if (!lesson.coaches.includes(actor.id) || actor.role!=='coach') {
@@ -31,6 +32,7 @@ export function openClass(state:State,id:string,expected:number,actor:Actor,now:
     }
     expectRevision(lesson.rosterRevision,expected);
     flushExpired(state,now,id);
+    reviewConditions(state,now);
     const booked=participants(state,id,now).filter(row=>row.status==='enrolled');
     if (!booked.length) {
         conflict('empty_roster','没有已确认学员的课程不能开课');
@@ -156,7 +158,8 @@ export function closeClass(state:State,id:string,expected:number,actor:Actor,now
     lesson.status='closed';
     lesson.closedAt=now;
     lesson.rosterRevision+=1;
-    return {lesson,invoices};
+    const conditionsReleased=reviewConditions(state,now);
+    return {lesson,invoices,conditionsReleased};
 }
 
 export function unfinished(state:State,lesson:Lesson) {
